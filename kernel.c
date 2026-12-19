@@ -49,11 +49,42 @@ static void print(const char *s) {
         putchar(*s++);
 }
 
+static inline uint8_t inb(uint16_t port) {
+    uint8_t value;
+    __asm__ volatile ("inb %1, %0" : "=a"(value) : "Nd"(port));
+    return value;
+}
+
+static inline void outb(uint16_t port, uint8_t value) {
+    __asm__ volatile ("outb %0, %1" : : "a"(value), "Nd"(port));
+}
+
+// Scancode set 1 -> ASCII (unshifted US layout). 0 = no printable char.
+static const char scancode_map[128] = {
+    0, 27, '1','2','3','4','5','6','7','8','9','0','-','=', '\b',
+    '\t', 'q','w','e','r','t','y','u','i','o','p','[',']', '\n',
+    0, 'a','s','d','f','g','h','j','k','l',';','\'','`',
+    0, '\\','z','x','c','v','b','n','m',',','.','/', 0,
+    '*', 0, ' '
+};
+
+static char keyboard_read(void) {
+    while (!(inb(0x64) & 1))        // wait until output buffer has data
+        ;
+    uint8_t sc = inb(0x60);
+    if (sc & 0x80)                  // break code (key release): ignore
+        return 0;
+    if (sc < sizeof(scancode_map))
+        return scancode_map[sc];
+    return 0;
+}
+
 void kernel_main(void) {
     clear_screen();
-    print("MyOS v0.1\n");
-    print("Line two\n");
-    for (int i = 0; i < 30; i++)        // force scrolling
-        print("Scroll test\n");
-    print("Done.\n");
+    print("BROS v0.1 - type something\n> ");
+    while (1) {
+        char c = keyboard_read();
+        if (c)
+            putchar(c);
+    }
 }
