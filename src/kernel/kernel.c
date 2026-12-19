@@ -80,16 +80,46 @@ static const char scancode_map[128] = {
     0, '\\', 'z', 'x', 'c', 'v', 'b', 'n', 'm', ',', '.', '/', 0,
     '*', 0, ' '};
 
-static char keyboard_read(void)
-{
-    while (!(inb(0x64) & 1)) // wait until output buffer has data
+static int shift_held = 0;
+static int caps_on = 0;
+
+// Same layout as scancode_map, with Shift applied.
+static const char scancode_map_shift[128] = {
+    0, 27, '!','@','#','$','%','^','&','*','(',')','_','+', '\b',
+    '\t', 'Q','W','E','R','T','Y','U','I','O','P','{','}', '\n',
+    0, 'A','S','D','F','G','H','J','K','L',':','"','~',
+    0, '|','Z','X','C','V','B','N','M','<','>','?', 0,
+    '*', 0, ' '
+};
+
+static int is_letter(char c) {
+    return c >= 'a' && c <= 'z';
+}
+
+static char keyboard_read(void) {
+    while (!(inb(0x64) & 1))
         ;
     uint8_t sc = inb(0x60);
-    if (sc & 0x80) // break code (key release): ignore
+
+    // Modifier tracking (checked before the generic break-code filter)
+    if (sc == 0x2A || sc == 0x36) { shift_held = 1; return 0; }
+    if (sc == 0xAA || sc == 0xB6) { shift_held = 0; return 0; }
+    if (sc == 0x3A)               { caps_on = !caps_on; return 0; }
+
+    if (sc & 0x80)                  // other key releases: ignore
         return 0;
-    if (sc < sizeof(scancode_map))
-        return scancode_map[sc];
-    return 0;
+    if (sc >= sizeof(scancode_map))
+        return 0;
+
+    char c = scancode_map[sc];
+    if (is_letter(c)) {
+        // Caps and Shift cancel each other for letters
+        if (shift_held ^ caps_on)
+            c = scancode_map_shift[sc];
+    } else if (shift_held) {
+        c = scancode_map_shift[sc];     // symbols and digits follow Shift only
+    }
+    return c;
 }
 
 #define LINE_MAX 128
