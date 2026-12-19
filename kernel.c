@@ -79,12 +79,45 @@ static char keyboard_read(void) {
     return 0;
 }
 
+#define LINE_MAX 128
+
+static int str_equal(const char *a, const char *b) {
+    while (*a && *b) {
+        if (*a != *b)
+            return 0;
+        a++;
+        b++;
+    }
+    return *a == *b;
+}
+
 void kernel_main(void) {
+    char line[LINE_MAX];
+    int len = 0;
+
     clear_screen();
-    print("BROS v0.1 - type something\n> ");
+    print("MyOS v0.1 - echo mode\n> ");
+
     while (1) {
         char c = keyboard_read();
-        if (c)
-            putchar(c);
+        if (!c)
+            continue;
+
+        if (c == '\n') {
+            putchar('\n');
+            line[len] = '\0';           // terminate the string
+            print(line);                // echo the line back
+            putchar('\n');
+            len = 0;                    // reset buffer
+            print("> ");
+        } else if (c == '\b') {
+            if (len > 0) {
+                len--;
+                putchar('\b');          // erase on screen only if something was typed
+            }
+        } else if (len < LINE_MAX - 1) {    // bounds check, leave room for '\0'
+            line[len++] = c;
+            putchar(c);                 // show the typed character
+        }
     }
 }
